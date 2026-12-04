@@ -275,9 +275,15 @@
                                     <a v-if="profile.podcastUrl" :href="profile.podcastUrl" target="_blank" class="hover:opacity-80 transition flex items-center justify-center" :style="{ color: profile.socialIconColor }"><i class="ph-fill ph-microphone-stage text-[28px]"></i></a>
                                 </div>
 
-                                <div v-if="profile.ytUrl &amp;&amp; getVideoData(profile.ytUrl)" class="relative w-full mt-4 mb-2 rounded-xl overflow-hidden shadow-lg aspect-video bg-black shrink-0 border border-white/20">
-                                    <iframe v-if="getVideoData(profile.ytUrl).type !== 'html5'" :src="getVideoData(profile.ytUrl).embedUrl" class="absolute inset-0 w-full h-full" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
-                                    <video v-if="getVideoData(profile.ytUrl).type === 'html5'" :src="getVideoData(profile.ytUrl).embedUrl" class="absolute inset-0 w-full h-full" controls playsinline controlslist="nodownload"></video>
+                                <div v-if="profile.ytUrl &amp;&amp; getVideoData(profile.ytUrl)" class="relative w-full mt-4 mb-2 rounded-xl overflow-hidden shadow-lg aspect-video bg-gray-900 shrink-0 border border-white/20">
+                                    <a v-if="getVideoData(profile.ytUrl).type === 'youtube'" :href="profile.ytUrl" target="_blank" rel="noopener" class="absolute inset-0 w-full h-full flex items-center justify-center group bg-cover bg-center" :style="{ backgroundImage: 'url(https://img.youtube.com/vi/' &#43; getVideoData(profile.ytUrl).videoId &#43; '/hqdefault.jpg)' }">
+                                        <div class="absolute inset-0 bg-black/35 group-hover:bg-black/20 transition"></div>
+                                        <div class="relative z-10 w-12 h-12 rounded-full bg-white/90 text-gray-900 flex items-center justify-center shadow-lg group-hover:scale-105 transition" title="預覽影片">
+                                            <i class="ph-fill ph-play text-xl ml-0.5"></i>
+                                        </div>
+                                    </a>
+                                    <iframe v-else-if="getVideoData(profile.ytUrl).type === 'vimeo'" :src="getVideoData(profile.ytUrl).embedUrl" class="absolute inset-0 w-full h-full" frameborder="0" allow="autoplay; fullscreen; picture-in-picture"></iframe>
+                                    <video v-else :src="getVideoData(profile.ytUrl).embedUrl" class="absolute inset-0 w-full h-full" controls playsinline controlslist="nodownload"></video>
                                 </div>
 
                                 <div class="w-full mt-5 space-y-4 pb-6">
@@ -914,12 +920,15 @@
         
         
         
+        const pendingUploads = ref(new Set());
+        const trackUploadStart = (id) => {
+            if (id) pendingUploads.value.add(id);
+        };
+        const trackUploadFinish = (id) => {
+            if (id) pendingUploads.value.delete(id);
+        };
         const checkUnfinishedUploads = () => {
-            const pBase64 = (profile.value.avatarUrl && profile.value.avatarUrl.includes('data:image')) || 
-                            (profile.value.bgImageUrl && profile.value.bgImageUrl.includes('data:image'));
-            const bBase64 = buttons.value.some(b => b.images && b.images.some(img => img.url && img.url.includes('data:image')));
-            const sBase64 = slides.value.some(s => s.imageUrl && s.imageUrl.includes('data:image'));
-            return pBase64 || bBase64 || sBase64;
+            return pendingUploads.value.size > 0;
         };
 
         const toast = ref({ show: false, message: '', type: 'success' });
@@ -951,30 +960,54 @@
         const apiCall = async (payload) => {
             try {
                 let data;
-                if (isGasEnv()) {
-                    
+                const heavyActions = ['uploadImage', 'saveAll', 'saveSlides', 'publishToWeb'];
+                const useFetchPost = !isGasEnv() || heavyActions.includes(payload.action);
+
+                if (!useFetchPost) {
                     data = await new Promise((resolve, reject) => {
+                        let settled = false;
+                        const timer = setTimeout(() => {
+                            if (!settled) {
+                                settled = true;
+                                reject(new Error('連線逾時，請重新整理頁面再試'));
+                            }
+                        }, 45000);
+
                         google.script.run
                             .withSuccessHandler((resStr) => {
+                                if (settled) return;
+                                settled = true;
+                                clearTimeout(timer);
                                 try {
                                     resolve(typeof resStr === 'string' ? JSON.parse(resStr) : resStr);
                                 } catch (parseErr) {
                                     reject(parseErr);
                                 }
                             })
-                            .withFailureHandler((err) => reject(err))
+                            .withFailureHandler((err) => {
+                                if (settled) return;
+                                settled = true;
+                                clearTimeout(timer);
+                                reject(err);
+                            })
                             .processFrontendRequest(JSON.stringify(payload));
                     });
                 } else {
-                    
-                    const response = await fetch(GAS_API_URL, {
-                        method: "POST",
-                        headers: {
-                            "Content-Type": "text/plain;charset=utf-8",
-                        },
-                        body: JSON.stringify(payload)
-                    });
-                    data = await response.json();
+                    const controller = new AbortController();
+                    const timer = setTimeout(() => controller.abort(), 60000);
+                    try {
+                        const response = await fetch(GAS_API_URL, {
+                            method: "POST",
+                            headers: {
+                                "Content-Type": "text/plain;charset=utf-8",
+                            },
+                            body: JSON.stringify(payload),
+                            signal: controller.signal
+                        });
+                        data = await response.json();
+                    } finally {
+                        clearTimeout(timer);
+                    }
                 }
 
                 if (data && data.status === 'expired') {
@@ -985,7 +1018,7 @@
                 return data;
             } catch (err) {
                 if (err.message !== '帳號已失效') {
-                   showToast('伺服器連線異常，請稍後再試', 'error');
+                   showToast(err.message || '伺服器連線異常，請稍後再試', 'error');
                 }
                 throw err;
             }
@@ -1028,7 +1061,7 @@
         const getVideoData = (url) => {
             if (!url) return null;
             const ytMatch = url.match(/^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|&v=)([^#&?]*).*/);
-            if (ytMatch && ytMatch[2].length === 11) return { type: 'youtube', embedUrl: 'https://www.youtube.com/embed/' + ytMatch[2] };
+            if (ytMatch && ytMatch[2].length === 11) return { type: 'youtube', videoId: ytMatch[2], embedUrl: 'https://www.youtube.com/embed/' + ytMatch[2] };
             
             const vimeoMatch = url.match(/(?:vimeo\.com\/|player\.vimeo\.com\/video\/)([0-9]+)/);
             if (vimeoMatch && vimeoMatch[1]) return { type: 'vimeo', embedUrl: 'https://player.vimeo.com/video/' + vimeoMatch[1] + '?title=0&byline=0&portrait=0' };
@@ -1428,8 +1461,15 @@
                     images: b.images 
                 }));
                 const res = await apiCall({ action: 'saveAll', memberId: currentUser.value.memberId, profile: profile.value, buttons: payloadButtons });
-                if(res.status === 'success') showToast('Profile 已同步更新'); 
-                else showToast(res.message || '儲存失敗', 'error');
+                if (res && res.status === 'success') {
+                    if (res.profile) {
+                        profile.value.avatarUrl = res.profile.avatarUrl || profile.value.avatarUrl;
+                        profile.value.bgImageUrl = res.profile.bgImageUrl || profile.value.bgImageUrl;
+                    }
+                    showToast('個人頁資料已同步更新');
+                } else {
+                    showToast((res && res.message) ? res.message : '儲存失敗', 'error');
+                }
             } catch(e) {
                 showToast('伺服器連線異常', 'error');
             } finally { if(isSaving.value) isSaving.value = false; }
@@ -1541,7 +1581,8 @@
             currentUploadContext.value = context; 
             currentButtonIndex.value = index; 
             const isProfileContext = context === 'avatar' || context === 'bgImage' || context === 'btnImage';
-            const targetFolderId = isProfileContext ? currentUser.value.profileFolderId : currentUser.value.slideFolderId;
+            const targetFolderId = isProfileContext ? (currentUser.value.profileFolderId || '') : (currentUser.value.slideFolderId || '');
+            const folderCategory = isProfileContext ? 'Profile_Images' : 'Slide_Images';
             
             if (isProfileContext && hasLoadedProfileImages.value) { 
                 mediaImages.value = profileImagesCache.value; 
@@ -1557,8 +1598,13 @@
             isLoadingImages.value = true; 
             isMediaModalOpen.value = true;
             try {
-                const res = await apiCall({ action: 'getImages', folderId: targetFolderId, memberId: currentUser.value.memberId });
-                if(res.status === 'success') {
+                const res = await apiCall({ action: 'getImages', folderId: targetFolderId, folderCategory: folderCategory, memberId: currentUser.value.memberId });
+                if(res && res.status === 'success') {
+                    if (res.folderId) {
+                        if (isProfileContext) currentUser.value.profileFolderId = res.folderId;
+                        else currentUser.value.slideFolderId = res.folderId;
+                        safeStorage.set('ruby_user', JSON.stringify(currentUser.value));
+                    }
                     if (isProfileContext) { 
                         profileImagesCache.value = res.data; 
                         hasLoadedProfileImages.value = true; 
@@ -1629,7 +1675,7 @@
             else if (currentUploadContext.value === 'avatar') profile.value.avatarUrl = fullBase64;
             else if (currentUploadContext.value === 'btnImage') {
                 if (!buttons.value[currentButtonIndex.value].images) buttons.value[currentButtonIndex.value].images = [];
-                buttons.value[currentButtonIndex.value].images.push({ url: fullBase64, linkType: 'url', linkValue: '' });
+                buttons.value[currentButtonIndex.value].images.push({ _tempId: tempId, url: fullBase64, linkType: 'url', linkValue: '' });
                 buttons.value[currentButtonIndex.value].currentImgIdx = buttons.value[currentButtonIndex.value].images.length - 1;
             }
             
@@ -1638,29 +1684,55 @@
             isUploading.value = false;
 
             trackUploadStart(tempId);
-            uploadToDrive(b64Data, 'image/jpeg', 'jpg', currentUser.value.profileFolderId, tempId, currentUploadContext.value, currentButtonIndex.value);
+            uploadToDrive(b64Data, 'image/jpeg', 'jpg', currentUser.value.profileFolderId || '', 'Profile_Images', tempId, currentUploadContext.value, currentButtonIndex.value, fullBase64);
+        };
+
+        const compressImageToBase64 = (dataUrl, maxWidth = 1080, quality = 0.85) => {
+            return new Promise((resolve) => {
+                const img = new Image();
+                img.onload = () => {
+                    let w = img.width;
+                    let h = img.height;
+                    if (w > maxWidth) {
+                        h = Math.round((h * maxWidth) / w);
+                        w = maxWidth;
+                    }
+                    const canvas = document.createElement('canvas');
+                    canvas.width = w;
+                    canvas.height = h;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, w, h);
+                    resolve(canvas.toDataURL('image/jpeg', quality));
+                };
+                img.onerror = () => resolve(dataUrl);
+                img.src = dataUrl;
+            });
         };
 
         const directUpload = (file) => {
             const reader = new FileReader();
             reader.onload = async (e) => {
-                const fullBase64 = e.target.result;
-                const b64Data = fullBase64.split(',')[1];
-                const folderId = currentUser.value.slideFolderId;
+                const compressedDataUrl = await compressImageToBase64(e.target.result, 1080, 0.85);
+                const b64Data = compressedDataUrl.split(',')[1];
+                const folderId = currentUser.value.slideFolderId || '';
                 
                 const tempId = 'temp_' + Date.now() + Math.random().toString(36).substr(2, 5);
-                const tempImg = { id: tempId, url: fullBase64, name: file.name };
+                const tempImg = { id: tempId, url: compressedDataUrl, name: file.name };
                 
                 mediaImages.value.unshift(tempImg);
+                if (currentUploadContext.value === 'slide' && currentButtonIndex.value !== null && slides.value[currentButtonIndex.value]) {
+                    slides.value[currentButtonIndex.value].imageUrl = compressedDataUrl;
+                    isMediaModalOpen.value = false;
+                }
                 showToast('圖片已加入圖庫，同步雲端中');
                 trackUploadStart(tempId);
-                uploadToDrive(b64Data, file.type, file.name.split('.').pop(), folderId, tempId, currentUploadContext.value, currentButtonIndex.value);
+                uploadToDrive(b64Data, 'image/jpeg', 'jpg', folderId, 'Slide_Images', tempId, currentUploadContext.value, currentButtonIndex.value, compressedDataUrl);
             };
             reader.readAsDataURL(file);
         };
 
-        const uploadToDrive = (b64, mimeType, ext, folderId, tempId, context, index) => {
-            apiCall({ action: 'uploadImage', memberId: currentUser.value.memberId, email: currentUser.value.email, name: currentUser.value.name, targetFolderId: folderId, fileBase64: b64, mimeType: mimeType, extension: ext })
+        const uploadToDrive = (b64, mimeType, ext, folderId, folderCategory, tempId, context, index, rawDataUrl) => {
+            apiCall({ action: 'uploadImage', memberId: currentUser.value.memberId, email: currentUser.value.email, name: currentUser.value.name, targetFolderId: folderId, folderCategory: folderCategory, fileBase64: b64, mimeType: mimeType, extension: ext })
             .then(res => {
                 if (res && res.status === 'success' && res.fileUrl) {
                     const realUrl = res.fileUrl;
@@ -1675,17 +1747,18 @@
                     swapCacheUrl(slideImagesCache.value);
                     swapCacheUrl(mediaImages.value);
                     
-                    if (context === 'avatar' && String(profile.value.avatarUrl || '').includes('data:image')) {
+                    if (context === 'avatar' && profile.value.avatarUrl === rawDataUrl) {
                         profile.value.avatarUrl = realUrl;
-                    } else if (context === 'bgImage' && String(profile.value.bgImageUrl || '').includes('data:image')) {
+                    } else if (context === 'bgImage' && profile.value.bgImageUrl === rawDataUrl) {
                         profile.value.bgImageUrl = realUrl;
-                    } else if (context === 'slide' && index !== null && slides.value[index] && String(slides.value[index].imageUrl || '').includes('data:image')) {
+                    } else if (context === 'slide' && index !== null && slides.value[index] && slides.value[index].imageUrl === rawDataUrl) {
                         slides.value[index].imageUrl = realUrl;
                     } else if (context === 'btnImage' && index !== null && buttons.value[index] && Array.isArray(buttons.value[index].images)) {
                         const imgs = buttons.value[index].images;
                         for (let i = 0; i < imgs.length; i++) {
-                            if (String(imgs[i].url || '').includes('data:image')) { 
-                                buttons.value[index].images[i].url = realUrl;
+                            if (imgs[i]._tempId === tempId || imgs[i].url === rawDataUrl) { 
+                                imgs[i].url = realUrl;
+                                delete imgs[i]._tempId;
                             }
                         }
                     }
