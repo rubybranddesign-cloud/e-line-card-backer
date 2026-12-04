@@ -1633,10 +1633,11 @@
                 buttons.value[currentButtonIndex.value].currentImgIdx = buttons.value[currentButtonIndex.value].images.length - 1;
             }
             
-            showToast('圖片已即時套用！上傳雲端中...');
+            showToast('圖片已即時套用，同步雲端中');
             closeCropper();
             isUploading.value = false;
 
+            trackUploadStart(tempId);
             uploadToDrive(b64Data, 'image/jpeg', 'jpg', currentUser.value.profileFolderId, tempId, currentUploadContext.value, currentButtonIndex.value);
         };
 
@@ -1651,7 +1652,8 @@
                 const tempImg = { id: tempId, url: fullBase64, name: file.name };
                 
                 mediaImages.value.unshift(tempImg);
-                showToast('圖片已加入圖庫！上傳雲端中...');
+                showToast('圖片已加入圖庫，同步雲端中');
+                trackUploadStart(tempId);
                 uploadToDrive(b64Data, file.type, file.name.split('.').pop(), folderId, tempId, currentUploadContext.value, currentButtonIndex.value);
             };
             reader.readAsDataURL(file);
@@ -1660,7 +1662,7 @@
         const uploadToDrive = (b64, mimeType, ext, folderId, tempId, context, index) => {
             apiCall({ action: 'uploadImage', memberId: currentUser.value.memberId, email: currentUser.value.email, name: currentUser.value.name, targetFolderId: folderId, fileBase64: b64, mimeType: mimeType, extension: ext })
             .then(res => {
-                if(res.status === 'success') {
+                if (res && res.status === 'success' && res.fileUrl) {
                     const realUrl = res.fileUrl;
                     const realId = res.id;
                     
@@ -1673,13 +1675,16 @@
                     swapCacheUrl(slideImagesCache.value);
                     swapCacheUrl(mediaImages.value);
                     
-                    if (context === 'avatar' && profile.value.avatarUrl.length > 1000) profile.value.avatarUrl = realUrl;
-                    else if (context === 'bgImage' && profile.value.bgImageUrl.length > 1000) profile.value.bgImageUrl = realUrl;
-                    else if (context === 'slide' && index !== null && slides.value[index].imageUrl.includes('data:image')) slides.value[index].imageUrl = realUrl;
-                    else if (context === 'btnImage' && index !== null && buttons.value[index]) {
-                        let imgs = buttons.value[index].images;
-                        for(let i = 0; i < imgs.length; i++) {
-                            if(imgs[i].url.length > 1000) { 
+                    if (context === 'avatar' && String(profile.value.avatarUrl || '').includes('data:image')) {
+                        profile.value.avatarUrl = realUrl;
+                    } else if (context === 'bgImage' && String(profile.value.bgImageUrl || '').includes('data:image')) {
+                        profile.value.bgImageUrl = realUrl;
+                    } else if (context === 'slide' && index !== null && slides.value[index] && String(slides.value[index].imageUrl || '').includes('data:image')) {
+                        slides.value[index].imageUrl = realUrl;
+                    } else if (context === 'btnImage' && index !== null && buttons.value[index] && Array.isArray(buttons.value[index].images)) {
+                        const imgs = buttons.value[index].images;
+                        for (let i = 0; i < imgs.length; i++) {
+                            if (String(imgs[i].url || '').includes('data:image')) { 
                                 buttons.value[index].images[i].url = realUrl;
                             }
                         }
@@ -1687,7 +1692,11 @@
                 } else {
                     showToast('圖片雲端備份異常，請重新上傳', 'error');
                 }
-            }).catch(() => { showToast('背景上傳失敗，請檢查網路', 'error'); });
+            }).catch(() => {
+                showToast('背景上傳失敗，請檢查網路', 'error');
+            }).finally(() => {
+                trackUploadFinish(tempId);
+            });
         };
 
         const selectImage = (url) => {
