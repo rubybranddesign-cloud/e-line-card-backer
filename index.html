@@ -325,12 +325,12 @@
                                         <span class="text-[10px] font-black tracking-widest uppercase" :style="{ color: profile.textColor, opacity: 0.6 }">Highlights</span>
                                         <div class="h-[1px] flex-1 bg-black/10" :style="{ backgroundColor: profile.textColor, opacity: 0.15 }"></div>
                                     </div>
-                                    <div class="flex gap-4 overflow-x-auto no-scrollbar px-2 pb-6 snap-x snap-mandatory">
+                                    <div class="flex gap-4 overflow-x-auto no-scrollbar px-2 pb-6 snap-x snap-mandatory items-stretch">
                                         <div v-for="slide in slides" :key="slide.id" class="line-card flex flex-col shrink-0" :style="{ backgroundColor: slide.bgColor || '#ffffff' }">
-                                            <div class="relative w-full aspect-[1080/1680] bg-gray-100 overflow-hidden shrink-0 border-b border-gray-100/50">
-                                                <img v-if="slide.imageUrl" :src="slide.imageUrl" class="absolute inset-0 w-full h-full object-cover object-center">
-                                                <div v-else class="absolute inset-0 flex flex-col items-center justify-center text-gray-400 bg-gray-200">
-                                                    <i class="ph ph-image text-4xl mb-2"></i><span class="text-[10px] font-bold px-4 text-center">固定比例 (1080x1680)<br>極致滿版設計</span>
+                                            <div class="relative w-full bg-white overflow-hidden shrink-0 border-b border-gray-100/50" :style="{ aspectRatio: slideFrameAspectRatio }">
+                                                <img v-if="slide.imageUrl" :src="slide.imageUrl" @load="handleSlideImgLoad($event, slide.imageUrl)" class="absolute inset-0 w-full h-full object-contain object-center">
+                                                <div v-else class="absolute inset-0 flex flex-col items-center justify-center text-gray-400 bg-white">
+                                                    <i class="ph ph-image text-4xl mb-2"></i><span class="text-[10px] font-bold px-4 text-center leading-relaxed">建議比例 (1080x1700)<br>全組跟隨第 1 張比例</span>
                                                 </div>
                                             </div>
                                             <div class="flex flex-col gap-[10px] pt-[13px] pb-[12px] px-[8px] flex-1" :style="{ backgroundColor: slide.bgColor || '#ffffff' }">
@@ -701,10 +701,10 @@
                             <div v-if="slides.length === 0" class="text-center text-white/50 text-sm mt-10">尚無輪播卡片，請從編輯區新增</div>
                             <div v-else class="line-carousel-container no-scrollbar items-stretch">
                                 <div v-for="slide in slides" :key="slide.id" class="line-card flex flex-col shrink-0" :style="{ backgroundColor: slide.bgColor || '#ffffff' }">
-                                    <div class="relative w-full aspect-[2/3] bg-gray-100 overflow-hidden shrink-0 border-b border-gray-100/50">
-                                        <img v-if="slide.imageUrl" :src="slide.imageUrl" class="absolute inset-0 w-full h-full object-cover object-center">
-                                        <div v-else class="absolute inset-0 flex flex-col items-center justify-center text-gray-400 bg-gray-200">
-                                            <i class="ph ph-image text-4xl mb-2"></i><span class="text-[10px] font-bold px-4 text-center">固定比例滿版區 (4:6)<br>按鈕將緊貼於此區域下方</span>
+                                    <div class="relative w-full bg-white overflow-hidden shrink-0 border-b border-gray-100/50" :style="{ aspectRatio: slideFrameAspectRatio }">
+                                        <img v-if="slide.imageUrl" :src="slide.imageUrl" @load="handleSlideImgLoad($event, slide.imageUrl)" class="absolute inset-0 w-full h-full object-contain object-center">
+                                        <div v-else class="absolute inset-0 flex flex-col items-center justify-center text-gray-400 bg-white">
+                                            <i class="ph ph-image text-4xl mb-2"></i><span class="text-[10px] font-bold px-4 text-center leading-relaxed">建議比例 (1080x1700)<br>全組跟隨第 1 張比例</span>
                                         </div>
                                     </div>
                                     <div class="flex flex-col gap-2 p-3 flex-1" :style="{ backgroundColor: slide.bgColor || '#ffffff' }">
@@ -957,7 +957,7 @@
   </div>
 
   <script>
-    const { createApp, ref, computed, onMounted, nextTick } = Vue;
+    const { createApp, ref, computed, onMounted, nextTick, watch } = Vue;
     
     const GAS_API_URL = "https://script.google.com/macros/s/AKfycbwKN7tVF5tnRIIHDGyQ3KElB_BNstGbrWOikDG69EVB-pflciYpVCyVjLStZxpUMQvs/exec";
 
@@ -1819,6 +1819,77 @@
             img.src = dataUrl;
         });
 
+        const slideNaturalSizeMap = ref({});
+        const slideFrameAspectRatio = ref(SLIDE_REQUIRED_WIDTH + ' / ' + SLIDE_REQUIRED_HEIGHT);
+
+        const formatSafeCssRatio = (w, h) => {
+            const safeW = Math.round(Number(w));
+            const safeH = Math.round(Number(h));
+            if (!isFinite(safeW) || !isFinite(safeH) || safeW <= 0 || safeH <= 0) {
+                return SLIDE_REQUIRED_WIDTH + ' / ' + SLIDE_REQUIRED_HEIGHT;
+            }
+            if (safeH > safeW * 3) {
+                return '1 / 3';
+            }
+            if (Math.max(safeW, safeH) > 5000) {
+                const scale = 1000 / Math.max(safeW, safeH);
+                return Math.max(1, Math.round(safeW * scale)) + ' / ' + Math.max(1, Math.round(safeH * scale));
+            }
+            return safeW + ' / ' + safeH;
+        };
+
+        const syncMasterSlideAspectRatio = () => {
+            const firstUrl = (slides.value && slides.value[0] && slides.value[0].imageUrl)
+                ? String(slides.value[0].imageUrl).trim()
+                : '';
+            if (!firstUrl) {
+                slideFrameAspectRatio.value = SLIDE_REQUIRED_WIDTH + ' / ' + SLIDE_REQUIRED_HEIGHT;
+                return;
+            }
+            const cached = slideNaturalSizeMap.value[firstUrl];
+            if (cached && cached.width > 0 && cached.height > 0) {
+                slideFrameAspectRatio.value = formatSafeCssRatio(cached.width, cached.height);
+                return;
+            }
+            getImageNaturalSize(firstUrl).then(dims => {
+                slideNaturalSizeMap.value[firstUrl] = dims;
+                const currentFirstUrl = (slides.value && slides.value[0] && slides.value[0].imageUrl)
+                    ? String(slides.value[0].imageUrl).trim()
+                    : '';
+                if (currentFirstUrl === firstUrl) {
+                    slideFrameAspectRatio.value = formatSafeCssRatio(dims.width, dims.height);
+                }
+            }).catch(() => {
+                const currentFirstUrl = (slides.value && slides.value[0] && slides.value[0].imageUrl)
+                    ? String(slides.value[0].imageUrl).trim()
+                    : '';
+                if (currentFirstUrl === firstUrl) {
+                    slideFrameAspectRatio.value = SLIDE_REQUIRED_WIDTH + ' / ' + SLIDE_REQUIRED_HEIGHT;
+                }
+            });
+        };
+
+        const handleSlideImgLoad = (e, slideUrl) => {
+            const el = e && e.target;
+            if (!el || !slideUrl || !el.naturalWidth || !el.naturalHeight) return;
+            slideNaturalSizeMap.value[slideUrl] = {
+                width: el.naturalWidth,
+                height: el.naturalHeight
+            };
+            const currentFirstUrl = (slides.value && slides.value[0] && slides.value[0].imageUrl)
+                ? String(slides.value[0].imageUrl).trim()
+                : '';
+            if (currentFirstUrl === String(slideUrl).trim()) {
+                slideFrameAspectRatio.value = formatSafeCssRatio(el.naturalWidth, el.naturalHeight);
+            }
+        };
+
+        watch(
+            () => (slides.value && slides.value[0] ? slides.value[0].imageUrl : ''),
+            () => { syncMasterSlideAspectRatio(); },
+            { immediate: true }
+        );
+
         const directUpload = async (file, targetContext = currentUploadContext.value, targetIndex = currentButtonIndex.value, shouldApply = true) => {
             if (targetContext === 'slide') {
                 if (!file.type || !file.type.startsWith('image/')) {
@@ -2083,7 +2154,7 @@
           profile, buttons, slides, moveItem, insertNewButton, insertNewSlide,
           isMediaModalOpen, mediaImages, isLoadingImages, openMediaLibrary, closeMediaLibrary, selectImage,
           handleFileSelect, deleteGalleryImage, isCropModalOpen, isUploading, closeCropper, confirmCropAndUpload,
-          slideUploadError, isValidatingSlideImage,
+          slideUploadError, isValidatingSlideImage, slideFrameAspectRatio, handleSlideImgLoad,
           isProfileLinkCopied, shareProfilePage, isPublishingWeb, publishToWeb, GAS_API_URL,
           handleTouchStart, handleTouchEnd, nextImg, prevImg, checkUnfinishedUploads,
           minimalTagList, minimalServiceRows, minimalEditableServices, addMinimalService, removeMinimalService, updateMinimalService, buildServiceUrl, downloadPreviewVCard, shareMinimalPreview, buildLineAddUrl
