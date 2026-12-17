@@ -76,8 +76,10 @@
     <div v-if="activePaletteId" @click="activePaletteId = null" class="fixed inset-0 z-40 cursor-default"></div>
 
     <transition name="toast">
-        <div v-if="toast.show" class="fixed top-5 left-1/2 z-[100] px-6 py-3 rounded-full shadow-xl font-bold text-white flex items-center gap-2" :class="toast.type === 'success' ? 'bg-gray-900' : 'bg-red-500'">
-            <i :class="toast.type === 'success' ? 'ph-fill ph-check-circle text-green-400' : 'ph-fill ph-warning-circle text-white'" class="text-xl"></i> {{ toast.message }}
+        <div v-if="toast.show" role="status" aria-live="polite" class="fixed top-5 left-1/2 -translate-x-1/2 z-[150] w-max max-w-[calc(100vw-32px)] px-5 py-3 rounded-2xl shadow-xl font-bold text-sm leading-relaxed text-white flex items-center gap-2.5 box-border break-words" :class="toast.type === 'success' ? 'bg-gray-900' : 'bg-red-600'">
+            <svg v-if="toast.type === 'success'" class="w-5 h-5 text-green-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><path d="m9 12 2 2 4-4"></path></svg>
+            <svg v-else class="w-5 h-5 text-white shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
+            <span>{{ toast.message }}</span>
         </div>
     </transition>
 
@@ -767,9 +769,16 @@
                                     </div>
                                 </div>
 
-                                <div class="flex flex-col sm:flex-row gap-4 mb-1 min-w-0">
-                                    <div @click.stop="openMediaLibrary('slide', index)" class="w-full sm:w-28 h-28 bg-white border border-dashed border-gray-300 rounded-xl flex flex-col items-center justify-center cursor-pointer hover:bg-pink-50 overflow-hidden shrink-0">
-                                        <img v-if="slide.imageUrl" :src="slide.imageUrl" class="w-full h-full object-cover"><div v-else class="text-center text-gray-400"><i class="ph ph-upload-simple text-xl"></i><p class="text-[10px] font-bold mt-1">原圖上傳</p></div>
+                                <div class="flex flex-col sm:flex-row gap-4 mb-1 min-w-0 box-border">
+                                    <div class="flex flex-col gap-2 w-full sm:w-36 shrink-0 box-border">
+                                        <button type="button" @click.stop="openMediaLibrary('slide', index)" title="上傳輪播圖片（尺寸需為1080x1700px）" aria-label="上傳輪播圖片，尺寸需為1080x1700px" class="w-full min-h-[128px] bg-white border rounded-xl flex flex-col items-center justify-center cursor-pointer hover:border-gray-500 hover:bg-gray-50 active:scale-[0.99] overflow-hidden transition box-border" :class="slide.imageUrl ? 'h-44 p-0 border-solid border-gray-200' : 'h-auto p-3 border-dashed border-gray-300'">
+                                            <img v-if="slide.imageUrl" :src="slide.imageUrl" class="w-full h-full object-cover">
+                                            <div v-else class="flex flex-col items-center justify-center text-center text-gray-500 gap-2 max-w-full">
+                                                <svg class="w-6 h-6 text-gray-500 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+                                                <span class="text-xs font-bold text-gray-700 leading-relaxed break-words">尺寸需為1080x1700px</span>
+                                            </div>
+                                        </button>
+                                        <p v-if="slide.imageUrl" class="text-[11px] font-medium text-gray-500 text-center leading-relaxed break-words m-0">尺寸需為1080x1700px</p>
                                     </div>
                                     
                                     <div class="flex-1 min-w-0 space-y-3">
@@ -865,10 +874,30 @@
     <div v-show="isMediaModalOpen" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-[120] flex items-center justify-center p-4">
         <div class="bg-white w-full max-w-2xl rounded-3xl shadow-2xl overflow-hidden flex flex-col h-[80vh]">
             <div class="p-5 border-b flex justify-between items-center bg-gray-50"><h2 class="font-black text-lg flex items-center gap-2"><i class="ph-fill ph-folder-open text-pink-500"></i> 專屬雲端圖庫</h2><button @click="closeMediaLibrary" class="text-gray-400 hover:text-red-500"><i class="ph ph-x text-lg"></i></button></div>
-            <div class="p-5 flex-1 overflow-y-auto bg-gray-100">
-                <div class="mb-6 flex gap-3">
+            <div class="p-5 flex-1 overflow-y-auto bg-gray-100 box-border">
+                <div v-if="currentUploadContext === 'slide'" class="mb-4 p-3.5 rounded-xl bg-white border border-gray-200 flex items-start gap-2.5 box-border">
+                    <svg class="w-5 h-5 text-gray-600 shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+                    <p class="text-xs text-gray-700 font-medium leading-relaxed m-0 break-words">輪播圖片尺寸需為1080x1700px，否則無法上傳成功。</p>
+                </div>
+                <div v-if="currentUploadContext === 'slide' &amp;&amp; slideUploadError" role="alert" class="mb-4 p-3.5 rounded-xl bg-red-50 border border-red-200 flex items-start justify-between gap-2 box-border">
+                    <div class="flex items-start gap-2.5 min-w-0">
+                        <svg class="w-5 h-5 text-red-600 shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
+                        <p class="text-xs text-red-700 font-bold leading-relaxed m-0 break-words">{{ slideUploadError }}</p>
+                    </div>
+                    <button type="button" @click="slideUploadError = ''" title="關閉提示" aria-label="關閉提示" class="w-11 h-11 -my-2 -mr-2 flex items-center justify-center rounded-lg text-red-500 hover:bg-red-100 shrink-0 transition">
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                    </button>
+                </div>
+                <div v-if="isValidatingSlideImage" class="mb-4 p-3 rounded-xl bg-white border border-gray-200 flex items-center gap-2 text-xs font-bold text-gray-600 box-border">
+                    <svg class="w-4 h-4 animate-spin text-gray-600 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-6.219-8.56"></path></svg>
+                    <span>正在檢查圖片尺寸...</span>
+                </div>
+                <div class="mb-6 flex flex-col sm:flex-row gap-3">
                     <input type="file" ref="fileInput" @change="handleFileSelect" accept="image/*" multiple class="hidden">
-                    <button @click="$refs.fileInput.click()" class="flex-1 bg-white border border-gray-200 text-gray-700 font-bold py-3 rounded-xl shadow-sm hover:border-pink-500 flex justify-center items-center gap-2"><i class="ph ph-upload-simple"></i> 由裝置上傳新照片</button>
+                    <button type="button" @click="$refs.fileInput.click()" :disabled="isValidatingSlideImage" title="由裝置上傳圖片" aria-label="由裝置上傳圖片" class="w-full min-h-[44px] bg-white border border-gray-200 text-gray-700 font-bold py-3 px-4 rounded-xl shadow-sm hover:border-gray-500 disabled:opacity-50 flex justify-center items-center gap-2 transition box-border">
+                        <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+                        <span>由裝置上傳新照片</span>
+                    </button>
                 </div>
                 <h3 class="font-bold text-gray-500 text-sm mb-3">雲端歷史圖片 (點擊套用)</h3>
                 <div v-if="isLoadingImages" class="text-center py-10 text-gray-400 animate-pulse"><i class="ph ph-spinner animate-spin text-2xl"></i> 讀取中...</div>
@@ -940,9 +969,11 @@
         };
 
         const toast = ref({ show: false, message: '', type: 'success' });
-        const showToast = (msg, type = 'success') => { 
-            toast.value = { show: true, message: msg, type }; 
-            setTimeout(() => { toast.value.show = false; }, 3000); 
+        let toastTimer = null;
+        const showToast = (msg, type = 'success', duration = 3000) => {
+            if (toastTimer) clearTimeout(toastTimer);
+            toast.value = { show: true, message: msg, type };
+            toastTimer = setTimeout(() => { toast.value.show = false; }, duration);
         };
         
         const confirmModal = ref({ show: false, title: '', message: '', pendingAction: null });
@@ -1242,6 +1273,10 @@
         const isCropModalOpen = ref(false);
         const isUploading = ref(false);
         let cropperInstance = null;
+        const SLIDE_REQUIRED_WIDTH = 1080;
+        const SLIDE_REQUIRED_HEIGHT = 1700;
+        const slideUploadError = ref('');
+        const isValidatingSlideImage = ref(false);
 
         const touchStartX = ref(0);
 
@@ -1586,8 +1621,10 @@
         };
 
         const openMediaLibrary = async (context, index = null) => {
-            currentUploadContext.value = context; 
-            currentButtonIndex.value = index; 
+            currentUploadContext.value = context;
+            currentButtonIndex.value = index;
+            slideUploadError.value = '';
+            isValidatingSlideImage.value = false;
             const isProfileContext = context === 'avatar' || context === 'bgImage' || context === 'btnImage';
             const targetFolderId = isProfileContext ? (currentUser.value.profileFolderId || '') : (currentUser.value.slideFolderId || '');
             const folderCategory = isProfileContext ? 'Profile_Images' : 'Slide_Images';
@@ -1626,12 +1663,18 @@
             } finally { isLoadingImages.value = false; }
         };
         
-        const closeMediaLibrary = () => { isMediaModalOpen.value = false; };
+        const closeMediaLibrary = () => {
+            isMediaModalOpen.value = false;
+            slideUploadError.value = '';
+            isValidatingSlideImage.value = false;
+        };
 
-        const handleFileSelect = (e) => {
+        const handleFileSelect = async (e) => {
             const files = e.target.files;
             if (!files || files.length === 0) return;
-            
+            const fileList = Array.from(files);
+            e.target.value = '';
+
             if (currentUploadContext.value === 'avatar' || currentUploadContext.value === 'bgImage' || currentUploadContext.value === 'btnImage') {
                 const reader = new FileReader();
                 reader.onload = (event) => {
@@ -1640,11 +1683,27 @@
                     if (currentUploadContext.value === 'bgImage' || currentUploadContext.value === 'btnImage') ratio = 4/5;
                     openCropper(event.target.result, ratio);
                 };
-                reader.readAsDataURL(files[0]);
+                reader.readAsDataURL(fileList[0]);
             } else {
-                Array.from(files).forEach(file => { directUpload(file); });
+                const targetContext = currentUploadContext.value;
+                const targetIndex = currentButtonIndex.value;
+                slideUploadError.value = '';
+                let hasAppliedValid = false;
+                let invalidCount = 0;
+
+                for (const file of fileList) {
+                    const ok = await directUpload(file, targetContext, targetIndex, !hasAppliedValid);
+                    if (ok) {
+                        hasAppliedValid = true;
+                    } else {
+                        invalidCount++;
+                    }
+                }
+
+                if (targetContext === 'slide' && hasAppliedValid && invalidCount === 0) {
+                    isMediaModalOpen.value = false;
+                }
             }
-            e.target.value = '';
         };
 
         const openCropper = (imgData, ratio = 1) => {
@@ -1717,29 +1776,120 @@
             });
         };
 
-        const directUpload = (file) => {
+        const readFileAsDataUrl = (file) => new Promise((resolve, reject) => {
             const reader = new FileReader();
-            reader.onload = async (e) => {
-                const compressedDataUrl = await compressImageToBase64(e.target.result, 1080, 0.85);
+            reader.onload = (e) => resolve(e.target.result);
+            reader.onerror = () => reject(new Error('無法讀取檔案'));
+            reader.readAsDataURL(file);
+        });
+
+        const getImageNaturalSize = (dataUrl) => new Promise((resolve, reject) => {
+            const img = new Image();
+            img.onload = () => resolve({ width: img.naturalWidth, height: img.naturalHeight });
+            img.onerror = () => reject(new Error('無法解析圖片尺寸'));
+            img.src = dataUrl;
+        });
+
+        const directUpload = async (file, targetContext = currentUploadContext.value, targetIndex = currentButtonIndex.value, shouldApply = true) => {
+            if (targetContext === 'slide') {
+                if (!file.type || !file.type.startsWith('image/')) {
+                    const msg = '尺寸需要為1080x1700px，否則無法上傳成功（請選擇圖片檔案）';
+                    slideUploadError.value = msg;
+                    showToast(msg, 'error', 5000);
+                    return false;
+                }
+
+                let rawDataUrl;
+                let dims;
+                try {
+                    rawDataUrl = await readFileAsDataUrl(file);
+                    dims = await getImageNaturalSize(rawDataUrl);
+                } catch (err) {
+                    const msg = '尺寸需要為1080x1700px，否則無法上傳成功（無法解析圖片尺寸，請改用標準 JPG / PNG / WebP）';
+                    slideUploadError.value = msg;
+                    showToast(msg, 'error', 5000);
+                    return false;
+                }
+
+                if (dims.width !== SLIDE_REQUIRED_WIDTH || dims.height !== SLIDE_REQUIRED_HEIGHT) {
+                    const msg = '尺寸需要為1080x1700px，否則無法上傳成功（目前「' + file.name + '」為 ' + dims.width + 'x' + dims.height + 'px）';
+                    slideUploadError.value = msg;
+                    showToast(msg, 'error', 5000);
+                    return false;
+                }
+
+                const compressedDataUrl = await compressImageToBase64(rawDataUrl, SLIDE_REQUIRED_WIDTH, 0.85);
+                let verifiedDims;
+                try {
+                    verifiedDims = await getImageNaturalSize(compressedDataUrl);
+                } catch (err) {
+                    verifiedDims = { width: 0, height: 0 };
+                }
+                if (verifiedDims.width !== SLIDE_REQUIRED_WIDTH || verifiedDims.height !== SLIDE_REQUIRED_HEIGHT) {
+                    const msg = '尺寸需要為1080x1700px，否則無法上傳成功（處理後尺寸為 ' + verifiedDims.width + 'x' + verifiedDims.height + 'px）';
+                    slideUploadError.value = msg;
+                    showToast(msg, 'error', 5000);
+                    return false;
+                }
+
                 const b64Data = compressedDataUrl.split(',')[1];
                 const folderId = currentUser.value.slideFolderId || '';
-                
                 const tempId = 'temp_' + Date.now() + Math.random().toString(36).substr(2, 5);
-                const tempImg = { id: tempId, url: compressedDataUrl, name: file.name };
-                
+                const tempImg = {
+                    id: tempId,
+                    url: compressedDataUrl,
+                    name: file.name,
+                    isValidSlideSize: true,
+                    detectedWidth: verifiedDims.width,
+                    detectedHeight: verifiedDims.height
+                };
+                const prevImageUrl = (targetIndex !== null && slides.value[targetIndex]) ? (slides.value[targetIndex].imageUrl || '') : '';
+
                 mediaImages.value.unshift(tempImg);
-                if (currentUploadContext.value === 'slide' && currentButtonIndex.value !== null && slides.value[currentButtonIndex.value]) {
-                    slides.value[currentButtonIndex.value].imageUrl = compressedDataUrl;
-                    isMediaModalOpen.value = false;
+                if (shouldApply && targetIndex !== null && slides.value[targetIndex]) {
+                    slides.value[targetIndex].imageUrl = compressedDataUrl;
                 }
-                showToast('圖片已加入圖庫，同步雲端中');
+                showToast('圖片尺寸符合1080x1700px，同步雲端中');
                 trackUploadStart(tempId);
-                uploadToDrive(b64Data, 'image/jpeg', 'jpg', folderId, 'Slide_Images', tempId, currentUploadContext.value, currentButtonIndex.value, compressedDataUrl);
-            };
-            reader.readAsDataURL(file);
+                uploadToDrive(b64Data, 'image/jpeg', 'jpg', folderId, 'Slide_Images', tempId, targetContext, targetIndex, compressedDataUrl, prevImageUrl);
+                return true;
+            }
+
+            let rawDataUrl;
+            try {
+                rawDataUrl = await readFileAsDataUrl(file);
+            } catch (err) {
+                showToast('讀取圖片失敗，請重新選擇', 'error');
+                return false;
+            }
+            const compressedDataUrl = await compressImageToBase64(rawDataUrl, 1080, 0.85);
+            const b64Data = compressedDataUrl.split(',')[1];
+            const folderId = currentUser.value.slideFolderId || '';
+            const tempId = 'temp_' + Date.now() + Math.random().toString(36).substr(2, 5);
+            const tempImg = { id: tempId, url: compressedDataUrl, name: file.name };
+
+            mediaImages.value.unshift(tempImg);
+            showToast('圖片已加入圖庫，同步雲端中');
+            trackUploadStart(tempId);
+            uploadToDrive(b64Data, 'image/jpeg', 'jpg', folderId, 'Slide_Images', tempId, targetContext, targetIndex, compressedDataUrl, '');
+            return true;
         };
 
-        const uploadToDrive = (b64, mimeType, ext, folderId, folderCategory, tempId, context, index, rawDataUrl) => {
+        const uploadToDrive = (b64, mimeType, ext, folderId, folderCategory, tempId, context, index, rawDataUrl, prevImageUrl = '') => {
+            const rollbackSlideUpload = (errMsg) => {
+                const removeFromCache = (cacheArray) => {
+                    const idx = cacheArray.findIndex(i => i.id === tempId);
+                    if (idx > -1) cacheArray.splice(idx, 1);
+                };
+                removeFromCache(mediaImages.value);
+                removeFromCache(slideImagesCache.value);
+                if (index !== null && slides.value[index] && slides.value[index].imageUrl === rawDataUrl) {
+                    slides.value[index].imageUrl = prevImageUrl || '';
+                }
+                slideUploadError.value = errMsg;
+                showToast(errMsg, 'error', 5000);
+            };
+
             apiCall({ action: 'uploadImage', memberId: currentUser.value.memberId, email: currentUser.value.email, name: currentUser.value.name, targetFolderId: folderId, folderCategory: folderCategory, fileBase64: b64, mimeType: mimeType, extension: ext })
             .then(res => {
                 if (res && res.status === 'success' && res.fileUrl) {
@@ -1770,26 +1920,134 @@
                             }
                         }
                     }
+                } else if (context === 'slide') {
+                    const errMsg = (res && res.message) ? res.message : '尺寸需要為1080x1700px，否則無法上傳成功';
+                    rollbackSlideUpload(errMsg);
                 } else {
                     showToast('圖片雲端備份異常，請重新上傳', 'error');
                 }
             }).catch(() => {
-                showToast('背景上傳失敗，請檢查網路', 'error');
+                if (context === 'slide') {
+                    rollbackSlideUpload('背景上傳失敗，請檢查網路後重新上傳（尺寸需為1080x1700px）');
+                } else {
+                    showToast('背景上傳失敗，請檢查網路', 'error');
+                }
             }).finally(() => {
                 trackUploadFinish(tempId);
             });
         };
 
-        const selectImage = (url) => {
-            if (currentUploadContext.value === 'avatar') profile.value.avatarUrl = url;
-            else if (currentUploadContext.value === 'bgImage') profile.value.bgImageUrl = url;
-            else if (currentUploadContext.value === 'slide') slides.value[currentButtonIndex.value].imageUrl = url;
-            else if (currentUploadContext.value === 'btnImage') {
+        const selectImage = async (url) => {
+            if (currentUploadContext.value === 'avatar') {
+                profile.value.avatarUrl = url;
+                isMediaModalOpen.value = false;
+                return;
+            }
+            if (currentUploadContext.value === 'bgImage') {
+                profile.value.bgImageUrl = url;
+                isMediaModalOpen.value = false;
+                return;
+            }
+            if (currentUploadContext.value === 'btnImage') {
                 if (!buttons.value[currentButtonIndex.value].images) buttons.value[currentButtonIndex.value].images = [];
                 buttons.value[currentButtonIndex.value].images.push({ url: url, linkType: 'url', linkValue: '' });
                 buttons.value[currentButtonIndex.value].currentImgIdx = buttons.value[currentButtonIndex.value].images.length - 1;
+                isMediaModalOpen.value = false;
+                return;
             }
-            isMediaModalOpen.value = false; 
+            if (currentUploadContext.value === 'slide') {
+                const targetIndex = currentButtonIndex.value;
+                const matchedImg = mediaImages.value.find(i => i.url === url);
+                slideUploadError.value = '';
+
+                if (matchedImg && matchedImg.isValidSlideSize === true) {
+                    if (targetIndex !== null && slides.value[targetIndex]) {
+                        slides.value[targetIndex].imageUrl = url;
+                    }
+                    isMediaModalOpen.value = false;
+                    return;
+                }
+
+                if (matchedImg && matchedImg.isValidSlideSize === false) {
+                    const sizeText = (matchedImg.detectedWidth && matchedImg.detectedHeight)
+                        ? ('（此圖為 ' + matchedImg.detectedWidth + 'x' + matchedImg.detectedHeight + 'px）')
+                        : '';
+                    const msg = '尺寸需要為1080x1700px，否則無法上傳成功' + sizeText;
+                    slideUploadError.value = msg;
+                    showToast(msg, 'error', 5000);
+                    return;
+                }
+
+                if (url.startsWith('data:image')) {
+                    try {
+                        const dims = await getImageNaturalSize(url);
+                        if (dims.width !== SLIDE_REQUIRED_WIDTH || dims.height !== SLIDE_REQUIRED_HEIGHT) {
+                            const msg = '尺寸需要為1080x1700px，否則無法上傳成功（此圖為 ' + dims.width + 'x' + dims.height + 'px）';
+                            slideUploadError.value = msg;
+                            showToast(msg, 'error', 5000);
+                            return;
+                        }
+                        if (matchedImg) matchedImg.isValidSlideSize = true;
+                        if (targetIndex !== null && slides.value[targetIndex]) {
+                            slides.value[targetIndex].imageUrl = url;
+                        }
+                        isMediaModalOpen.value = false;
+                        return;
+                    } catch (err) {
+                        const msg = '尺寸需要為1080x1700px，否則無法上傳成功（無法解析圖片尺寸）';
+                        slideUploadError.value = msg;
+                        showToast(msg, 'error', 5000);
+                        return;
+                    }
+                }
+
+                const matchId = String(url || '').match(/(?:id=|file\/d\/)([a-zA-Z0-9_-]+)/);
+                const fileId = (matchedImg && matchedImg.id && !String(matchedImg.id).startsWith('temp_'))
+                    ? matchedImg.id
+                    : (matchId ? matchId[1] : '');
+
+                if (!fileId) {
+                    const msg = '尺寸需要為1080x1700px，否則無法上傳成功（無法驗證雲端圖片尺寸）';
+                    slideUploadError.value = msg;
+                    showToast(msg, 'error', 5000);
+                    return;
+                }
+
+                isValidatingSlideImage.value = true;
+                try {
+                    const res = await apiCall({
+                        action: 'validateSlideImage',
+                        memberId: currentUser.value.memberId,
+                        fileId: fileId
+                    });
+                    if (res && res.status === 'success' && res.valid === true) {
+                        if (matchedImg) {
+                            matchedImg.isValidSlideSize = true;
+                            matchedImg.detectedWidth = res.width;
+                            matchedImg.detectedHeight = res.height;
+                        }
+                        if (targetIndex !== null && slides.value[targetIndex]) {
+                            slides.value[targetIndex].imageUrl = url;
+                        }
+                        isMediaModalOpen.value = false;
+                    } else {
+                        const msg = (res && res.message) ? res.message : '尺寸需要為1080x1700px，否則無法上傳成功';
+                        if (matchedImg && res && res.status === 'success') {
+                            matchedImg.isValidSlideSize = false;
+                            matchedImg.detectedWidth = res.width || 0;
+                            matchedImg.detectedHeight = res.height || 0;
+                        }
+                        slideUploadError.value = msg;
+                        showToast(msg, 'error', 5000);
+                    }
+                } catch (err) {
+                    const msg = '尺寸需要為1080x1700px，否則無法上傳成功（尺寸檢查失敗，請稍後再試）';
+                    slideUploadError.value = msg;
+                    showToast(msg, 'error', 5000);
+                } finally {
+                    isValidatingSlideImage.value = false;
+                }
+            }
         };
 
         const shareProfilePage = async () => {
@@ -1826,6 +2084,7 @@
           profile, buttons, slides, moveItem, insertNewButton, insertNewSlide,
           isMediaModalOpen, mediaImages, isLoadingImages, openMediaLibrary, closeMediaLibrary, selectImage,
           handleFileSelect, deleteGalleryImage, isCropModalOpen, isUploading, closeCropper, confirmCropAndUpload,
+          slideUploadError, isValidatingSlideImage,
           isProfileLinkCopied, shareProfilePage, isPublishingWeb, publishToWeb, GAS_API_URL,
           handleTouchStart, handleTouchEnd, nextImg, prevImg, checkUnfinishedUploads,
           minimalTagList, minimalServiceRows, minimalEditableServices, addMinimalService, removeMinimalService, updateMinimalService, buildServiceUrl, downloadPreviewVCard, shareMinimalPreview, buildLineAddUrl
